@@ -15,15 +15,19 @@ from core.key_manager import KeyManager
 HOST = "127.0.0.1"
 PORT = 5000
 KEYS_DIR = Path("keys")
+# The client expects the server to identify itself with this name in the hello packet.
 SERVER_IDENTITY = "server"
 SESSION_LOGIN_MARKER = "__SESSION_LOGIN__"
 
 
 def ensure_server_keys() -> tuple[bytes, bytes]:
+    # The server uses one RSA key pair for the demo:
+    # the public key is shared with clients, and the private key stays local.
     private_path = KEYS_DIR / f"{SERVER_IDENTITY}_private.pem"
     public_path = KEYS_DIR / f"{SERVER_IDENTITY}_public.pem"
 
     if not private_path.exists() or not public_path.exists():
+        # If the keys do not exist yet, generate them once and save them for reuse.
         key_pair = KeyManager.generate_rsa_keypair()
         KeyManager.save_rsa_keypair(key_pair, private_path, public_path)
 
@@ -53,11 +57,14 @@ def serve(
             dashboard.log("Waiting for client connection...")
 
             while True:
+                # The outer loop accepts one client connection at a time.
                 client_socket, client_address = server_socket.accept()
                 dashboard.set_status(f"Connected to {client_address[0]}:{client_address[1]}")
                 dashboard.log(f"Client connected from {client_address[0]}:{client_address[1]}")
 
                 with client_socket:
+                    # As soon as the client connects, the server sends its public key.
+                    # The client will verify this key before trusting the server.
                     send_json(
                         client_socket,
                         {
@@ -67,10 +74,12 @@ def serve(
                         },
                     )
                     dashboard.log("Sent server public key to client.")
+                    # This tracks whether the current socket has successfully logged in yet.
                     authenticated_user: str | None = None
 
                     while True:
                         try:
+                            # Each payload is one JSON protocol message from the client.
                             payload = receive_json(client_socket)
                         except ConnectionError:
                             dashboard.log("Client disconnected.")
@@ -78,8 +87,11 @@ def serve(
 
                         message_type = payload.get("type")
                         if message_type == "session_login":
+                            # Login packets carry encrypted credentials inside the same
+                            # envelope structure used elsewhere in the project.
                             login_envelope = login_envelope_from_message(payload)
                             try:
+                                # This decrypts the envelope and validates the username/password.
                                 opened = suite.receive_authenticated_message(
                                     login_envelope,
                                     private_key,
@@ -96,6 +108,7 @@ def serve(
                                 )
                                 continue
 
+                            # Even valid credentials must arrive in the expected login format.
                             if opened.message != SESSION_LOGIN_MARKER:
                                 send_json(
                                     client_socket,
@@ -107,6 +120,7 @@ def serve(
                                 )
                                 continue
 
+                            # A successful login opens the session for this specific username.
                             authenticated_user = opened.sender
                             dashboard.log(f"Session opened for {authenticated_user}.")
                             dashboard.set_status(f"Authenticated session: {authenticated_user}")
@@ -121,6 +135,7 @@ def serve(
                             continue
 
                         if message_type == "logout":
+                            # Logout explicitly ends the current session from the server side too.
                             dashboard.log(
                                 f"Session closed for {authenticated_user or 'unauthenticated client'}."
                             )
@@ -131,6 +146,7 @@ def serve(
                             raise ValueError("Unexpected payload type received from client.")
 
                         if authenticated_user is None:
+                            # The protocol does not allow secure messaging before login.
                             send_json(
                                 client_socket,
                                 {
@@ -141,9 +157,12 @@ def serve(
                             )
                             continue
 
+                        # Normal secure messages are decrypted with the server private key.
                         packet = packet_from_message(payload)
                         opened = suite.receive_message(packet.envelope, private_key)
                         if opened.sender != authenticated_user:
+                            # The server trusts the decrypted sender inside the envelope
+                            # and checks that it matches the session owner.
                             dashboard.log(
                                 f"Rejected secure message: session sender mismatch for {authenticated_user}."
                             )
@@ -157,11 +176,13 @@ def serve(
                             )
                             continue
 
+                        # At this point the message has been decrypted and its hash checked.
                         dashboard.log(f"Received secure message from {opened.sender}.")
                         dashboard.log(f"Decrypted message: {opened.message}")
                         dashboard.log(f"SHA-256: {opened.hash_hex}")
                         dashboard.log(f"Integrity verified: {opened.integrity_verified}")
 
+                        # The receipt tells the client whether the server accepted the message.
                         send_json(
                             client_socket,
                             {
@@ -175,6 +196,7 @@ def serve(
                         dashboard.set_status(f"Last message received from {opened.sender}")
 
                     handled_clients += 1
+                    # Tests can ask the server to stop after a fixed number of clients.
                     if max_clients is not None and handled_clients >= max_clients:
                         dashboard.log("Max client limit reached. Shutting down test server.")
                         return
@@ -182,6 +204,7 @@ def serve(
         dashboard.set_status("Server error")
         dashboard.log(f"Error: {type(exc).__name__}: {exc}")
     finally:
+        # Always stop the crypto worker thread before exiting the server.
         suite.shutdown()
 
 
@@ -199,6 +222,7 @@ def main() -> None:
         local_label="Server",
         remote_label="Client",
     )
+    # Tkinter owns the main thread, so the blocking server loop runs in a background thread.
     threading.Thread(
         target=serve,
         args=(args.host, args.port, dashboard),

@@ -1,48 +1,59 @@
+import shutil
 from pathlib import Path
-from unittest import TestCase
 
 from core.auth import AuthService
 
 
-class AuthServiceTests(TestCase):
-    def test_authenticates_user_from_hashed_text_file(self) -> None:
-        users_file = Path("tests") / "_tmp_users_authenticate.txt"
-        try:
-            auth = AuthService(users_file)
-            auth.register_user("alice", "secret", overwrite=True)
-            self.assertTrue(auth.authenticate("alice", "secret"))
-            self.assertFalse(auth.authenticate("alice", "wrong"))
-            self.assertFalse(auth.authenticate("unknown", "secret"))
-        finally:
-            users_file.unlink(missing_ok=True)
+def test_authenticates_user_from_hashed_text_file() -> None:
+    """Authentication succeeds for valid credentials and fails for wrong ones."""
+    temp_dir = Path("tests") / "_tmp_auth"
+    temp_dir.mkdir(exist_ok=True)
+    users_file = temp_dir / "users_authenticate.txt"
 
-    def test_register_user_persists_to_text_file(self) -> None:
-        users_file = Path("tests") / "_tmp_users_register.txt"
-        users_file.unlink(missing_ok=True)
+    try:
+        auth = AuthService(users_file)
+        auth.register_user("alice", "secret", overwrite=True)
 
-        try:
-            auth = AuthService(users_file)
-            auth.register_user("charlie", "p@ssw0rd")
+        assert auth.authenticate("alice", "secret") is True
+        assert auth.authenticate("alice", "wrong") is False
+        assert auth.authenticate("unknown", "secret") is False
+    finally:
+        shutil.rmtree(temp_dir, ignore_errors=True)
 
-            self.assertTrue(auth.authenticate("charlie", "p@ssw0rd"))
-            file_contents = users_file.read_text(encoding="utf-8")
-            user_line = file_contents.strip().splitlines()[1]
-            self.assertIn("charlie:", file_contents)
-            self.assertNotIn("charlie:p@ssw0rd", file_contents)
-            self.assertEqual(len(user_line.split(":")), 3)
-        finally:
-            users_file.unlink(missing_ok=True)
 
-    def test_migrates_plaintext_file_to_hashed_format(self) -> None:
-        users_file = Path("tests") / "_tmp_users_migrate.txt"
-        users_file.write_text("# username:password\nalice:secret\n", encoding="utf-8")
+def test_register_user_persists_to_text_file() -> None:
+    """Registering a user stores a hashed record instead of plain text."""
+    temp_dir = Path("tests") / "_tmp_auth"
+    temp_dir.mkdir(exist_ok=True)
+    users_file = temp_dir / "users_register.txt"
 
-        try:
-            auth = AuthService(users_file)
-            self.assertTrue(auth.authenticate("alice", "secret"))
+    try:
+        auth = AuthService(users_file)
+        auth.register_user("charlie", "p@ssw0rd")
 
-            migrated_contents = users_file.read_text(encoding="utf-8")
-            self.assertNotIn("alice:secret", migrated_contents)
-            self.assertEqual(len(migrated_contents.strip().splitlines()[1].split(":")), 3)
-        finally:
-            users_file.unlink(missing_ok=True)
+        assert auth.authenticate("charlie", "p@ssw0rd") is True
+        file_contents = users_file.read_text(encoding="utf-8")
+        user_line = file_contents.strip().splitlines()[1]
+        assert "charlie:" in file_contents
+        assert "charlie:p@ssw0rd" not in file_contents
+        assert len(user_line.split(":")) == 3
+    finally:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+
+
+def test_migrates_plaintext_file_to_hashed_format() -> None:
+    """Legacy plaintext user files are migrated to the hashed format automatically."""
+    temp_dir = Path("tests") / "_tmp_auth"
+    temp_dir.mkdir(exist_ok=True)
+    users_file = temp_dir / "users_migrate.txt"
+    users_file.write_text("# username:password\nalice:secret\n", encoding="utf-8")
+
+    try:
+        auth = AuthService(users_file)
+        assert auth.authenticate("alice", "secret") is True
+
+        migrated_contents = users_file.read_text(encoding="utf-8")
+        assert "alice:secret" not in migrated_contents
+        assert len(migrated_contents.strip().splitlines()[1].split(":")) == 3
+    finally:
+        shutil.rmtree(temp_dir, ignore_errors=True)

@@ -156,10 +156,16 @@ python client.py --host 127.0.0.1 --port 5000 --username alice --password secret
 
 ## Testing
 
-Run the unit tests:
+Run the full test suite with `pytest`:
 
 ```bash
-python -m unittest discover -s tests
+python -m pytest -vv tests
+```
+
+Run the same suite using the bundled test runner:
+
+```bash
+python run_tests.py
 ```
 
 ## Security Notes
