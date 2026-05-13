@@ -26,16 +26,15 @@ The application is divided into five main areas:
 
 ### 2.1 Layered View
 
-```text
-User / GUI
-    |
-Client.py / Server.py
-    |
-app/
-    |
-core/ + modules/
-    |
-Filesystem / Network
+```mermaid
+flowchart TD
+    User["User / GUI"] --> Entry["client.py / server.py"]
+    Entry --> App["app/"]
+    App --> Core["core/"]
+    App --> Modules["modules/"]
+    Core --> Files["Filesystem"]
+    Modules --> Files
+    Entry --> Net["Network"]
 ```
 
 ### 2.2 Main Architectural Style
@@ -262,26 +261,17 @@ This implements public-key pinning and protects against blindly trusting a subst
 
 ### 5.3 Client Session Lifecycle
 
-```text
-Start Client
-    |
-Connect to Server
-    |
-Receive server_hello
-    |
-Verify trusted server public key
-    |
-Send session_login
-    |
-If authenticated -> session opens
-    |
-Send one or more secure_message packets
-    |
-Receive delivery_receipt responses
-    |
-Send logout
-    |
-Connection closes
+```mermaid
+stateDiagram-v2
+    [*] --> Connecting: start client
+    Connecting --> VerifyingKey: receive server_hello
+    VerifyingKey --> Connecting: key mismatch
+    VerifyingKey --> Authenticating: key verified
+    Authenticating --> SessionOpen: login success
+    Authenticating --> Connecting: login failure
+    SessionOpen --> SessionOpen: send secure_message
+    SessionOpen --> Closing: logout
+    Closing --> [*]: connection closes
 ```
 
 ## 6. Server Design
@@ -305,6 +295,14 @@ Each accepted socket connection has an associated session state:
 
 The server only accepts secure messages after successful login.
 
+```mermaid
+flowchart TD
+    U["Unauthenticated"] -->|valid login| A["Authenticated"]
+    U -->|invalid login| U
+    A -->|secure message| A
+    A -->|logout| C["Closed"]
+```
+
 ### 6.3 Sender Validation
 The outer `sender` field in the secure message packet is not trusted by itself.
 
@@ -320,58 +318,56 @@ This prevents simple sender spoofing.
 
 ### 7.1 Login Flow
 
-```text
-User enters username/password
-    |
-Client receives server public key
-    |
-Client verifies trusted key
-    |
-Client encrypts login payload using server public key
-    |
-Client sends session_login
-    |
-Server decrypts payload
-    |
-Server authenticates credentials
-    |
-Server returns session_login_result
+```mermaid
+sequenceDiagram
+    actor User
+    participant Client
+    participant Server
+
+    User->>Client: Enter username and password
+    Client->>Server: TCP Connection
+    Server-->>Client: server_hello[Public key]
+    Client->>Client: Verify pinned trusted key
+    Client->>Server: Encrypted session_login
+    Server->>Server: Decrypt and authenticate
+    Server-->>Client: session_login_result
 ```
 
 ### 7.2 Secure Message Flow
 
-```text
-User enters message
-    |
-Client computes SHA-256 hash
-    |
-Client generates AES session key
-    |
-Client encrypts sender/message/hash
-    |
-Client wraps AES key using server RSA public key
-    |
-Client sends secure_message
-    |
-Server unwraps AES key
-    |
-Server decrypts message and hash
-    |
-Server verifies integrity
-    |
-Server returns delivery_receipt
+```mermaid
+sequenceDiagram
+    actor User
+    participant Client
+    participant Worker
+    participant Server
+
+    User->>Client: Enter secure message
+    Client->>Worker: EncryptionRequest
+    Worker->>Worker: Compute SHA-256 hash
+    Worker->>Worker: Generate AES session key
+    Worker->>Worker: AES encrypt sender, message, and hash
+    Worker->>Worker: Encrypt AES key with server public key
+    Worker-->>Client: EncryptedEnvelope
+    Client->>Server: secure_message
+    Server->>Server: Decrypt AES key using Private key
+    Server->>Server: Decrypt payload using AES key
+    Server->>Server: Verify integrity and sender
+    Server-->>Client: delivery_receipt
 ```
 
 ### 7.3 Logout Flow
 
-```text
-User clicks logout
-    |
-Client sends logout
-    |
-Server sends logout_ack
-    |
-Connection closes
+```mermaid
+sequenceDiagram
+    actor User
+    participant Client
+    participant Server
+
+    User->>Client: Click logout
+    Client->>Server: logout
+    Server-->>Client: logout_ack
+    Client->>Client: Close connection
 ```
 
 ## 8. File and Data Design

@@ -20,18 +20,7 @@ The project covers:
 
 The project is intended as an academic security application and not as a production-ready secure messaging platform.
 
-## 3. Team Plan
-Suggested team roles for a group of 3-5 students:
-
-- Member 1: symmetric encryption and hashing modules
-- Member 2: asymmetric encryption and key management
-- Member 3: authentication and session design
-- Member 4: client/server integration and GUI
-- Member 5: testing, documentation, and presentation support
-
-If the team has fewer members, responsibilities can be combined.
-
-## 4. Technical Approach
+## 3. Technical Approach
 The system is organized into the following layers:
 
 - `modules/`: cryptographic primitives such as AES, RSA, and SHA-256
@@ -50,7 +39,7 @@ Main design decisions:
 - a client/server session model supports login, multiple messages, and logout
 - the client verifies the server public key against a trusted local copy
 
-## 5. Project Phases
+## 4. Project Phases
 
 ### Phase 1: Design and Planning
 Deliverables:
@@ -126,8 +115,7 @@ Expected output:
 
 - working end-to-end demo with unit and integration tests
 
-## 6. Timeline
-Suggested weekly breakdown:
+## 5. Timeline
 
 | Week | Planned Work |
 |---|---|
@@ -138,7 +126,31 @@ Suggested weekly breakdown:
 | Week 5 | Build GUI improvements, session workflow, and key verification |
 | Week 6 | Run tests, fix issues, prepare report and presentation |
 
-## 7. Risks and Mitigation
+### Timeline Diagram
+
+```mermaid
+gantt
+	title Project Timeline
+	dateFormat  YYYY-MM-DD
+	axisFormat  %b %d
+
+	section Planning
+	Project kickoff                :a1, 2026-05-06, 1d
+	Requirements analysis          :after a1, 2d
+
+	section Development
+	Implement AES/RSA/SHA         :crit, a2, after a1, 3d
+	Implement key manager & auth  :after a2, 2d
+	Integration & worker pipeline :after a2, 2d
+	GUI improvements & key verify :after a2, 2d
+
+	section Testing & Delivery
+	Unit testing                  :after a2, 1d
+	Integration testing           :after a4, 1d
+	Present                       :milestone, a6, 2026-05-13, 0d
+```
+
+## 6. Risks and Mitigation
 
 | Risk | Impact | Mitigation |
 |---|---|---|
@@ -148,7 +160,7 @@ Suggested weekly breakdown:
 | Network communication failures | Demo instability | Keep protocol simple and test on localhost |
 | GUI usability issues | Poor demonstration quality | Use a shared dashboard design and improve feedback messages |
 
-## 8. Testing Strategy
+## 7. Testing Strategy
 Testing will include:
 
 - unit tests for AES, RSA, hashing, authentication, key management, and transport
@@ -164,7 +176,7 @@ Success criteria:
 - spoofed sender identity is rejected at the session level
 - untrusted server keys are rejected by the client
 
-## 9. Final Deliverables
+## 8. Final Deliverables
 
 - complete Python source code
 - test suite and results
@@ -172,5 +184,5 @@ Success criteria:
 - final report
 - presentation slides
 
-## 10. Conclusion
+## 9. Conclusion
 This plan provides a structured path for building the Secure Communication Suite from design through implementation, testing, and final submission. The project demonstrates core computer and network security concepts in a practical Python application with clear modular separation and measurable deliverables.
